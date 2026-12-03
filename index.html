@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#1d2b22">
-<title>Game Review</title>
+<title>Board Lens</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -59,6 +59,7 @@ main{max-width:1180px;margin:0 auto;padding:16px max(4vw,12px) 40px}
 .nav button{background:var(--card);color:var(--ink);border:1px solid var(--line);font-size:18px;padding:0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
 .say{font-size:16px;margin:0}.say b{font-family:Archivo,sans-serif}
+.why{display:block;margin-top:8px;font-size:15px;line-height:1.5}.why b{font-family:Inter,sans-serif}
 .line{color:var(--mute);font-size:14px;margin-top:6px;overflow-wrap:anywhere}
 .fig{position:relative;height:110px;margin-top:12px;cursor:pointer}.fig svg{position:absolute;inset:0;width:100%;height:100%}
 .sum{display:grid;grid-template-columns:1fr auto auto;gap:2px 14px;font-size:14px;margin-top:10px}
@@ -85,7 +86,7 @@ main{max-width:1180px;margin:0 auto;padding:16px max(4vw,12px) 40px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
 <header class="top">
-  <h1>Game Review</h1>
+  <h1>Board Lens</h1>
   <p>Analyze your Chess.com games with Stockfish, right on your phone.</p>
   <form id="f" class="row">
     <input id="user" placeholder="Chess.com username" autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -148,10 +149,59 @@ function analyse(w,fen,depth){return new Promise(res=>{const lines=[];
   w.postMessage('position fen '+fen);w.postMessage('go depth '+depth)})}
 
 /* ---------- analysis ---------- */
-function isSac(fen,m){const v=VAL[m.promotion||m.piece];if(v<3)return false;const gain=m.captured?VAL[m.captured]:0;
-  const c=new Chess(fen);const caps=c.moves({verbose:true}).filter(x=>x.to===m.to).sort((x,y)=>VAL[x.piece]-VAL[y.piece]);
-  if(!caps.length)return false;const x=caps[0];c.move(x);const re=c.moves({verbose:true}).some(y=>y.to===m.to);
-  return v-gain-(re?VAL[x.piece]:0)>=2}
+/* Any piece (knight or bigger) the opponent can now grab with a net gain counts as a sacrifice, not just the piece that moved */
+function sacInfo(fen,m){const gain=m.captured?VAL[m.captured]:0,c=new Chess(fen);let best=null;
+  for(const x of c.moves({verbose:true})){if(!x.captured||VAL[x.captured]<3)continue;
+    const d=new Chess(fen);d.move({from:x.from,to:x.to,promotion:x.promotion});
+    const re=d.moves({verbose:true}).some(y=>y.to===x.to);
+    const net=VAL[x.captured]-(re?VAL[x.piece]:0)-gain;
+    if(net>=2&&(!best||net>best.net))best={sq:x.to,piece:x.captured,net}}
+  return best}
+const PN={p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen',k:'king'};
+function mat(fen){let s=0;for(const ch of fen.split(' ')[0]){const l=ch.toLowerCase();if(l!=='k'&&VAL[l]!=null)s+=(ch===l?-1:1)*VAL[l]}return s}
+function lineEnd(fen,pv){const c=new Chess(fen);let k=0,cap=false;
+  for(const u of pv||[]){if((k>=6&&!cap)||k>=10)break;const r=c.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]});if(!r)break;cap=!!r.captured;k++}
+  return c.fen()}
+const matWords=n=>{n=Math.round(n);return n>=8?'the queen':n>=5?'a rook':n>=4?'a piece and a pawn':n>=3?'a piece':n>=2?'two pawns':'a pawn'};
+function forkTargets(fen,m){const p=fen.split(' ');p[1]=m.color;p[3]='-';const c=new Chess();if(!c.load(p.join(' ')))return[];
+  const me=VAL[m.promotion||m.piece]||1,t=new Set(m.san.includes('+')?['king']:[]);
+  for(const x of c.moves({square:m.to,verbose:true}))if(x.captured&&x.captured!=='k'&&VAL[x.captured]>me)t.add(PN[x.captured]);
+  return[...t]}
+function explain(i,pos,mv){
+  const m=mv[i],a=pos[i],z=pos[i+1],s=m.color==='w'?1:-1,opp=m.color==='w'?'Black':'White',k=m.k;
+  const A=a.lines[0],Z=z.lines[0],B=u=>`<b>${esc(u)}</b>`,out=[];
+  if(z.mate)return'Checkmate — game over!';
+  const zpv=Z?Z.pv:[],reply=zpv[0]?uciSan(z.fen,zpv[0]):'';
+  const dPlayed=(mat(lineEnd(z.fen,zpv))-mat(a.fen))*s,dBest=A?(mat(lineEnd(a.fen,A.pv))-mat(a.fen))*s:0;
+  const mA=A&&A.mate!=null?A.mate:null,mZ=Z&&Z.mate!=null?Z.mate:null;
+  if(['inaccuracy','mistake','blunder','miss'].includes(k)){
+    const hadMate=mA>0;
+    if(hadMate&&!(mZ<0))out.push(`You had a forced mate in ${mA} starting with ${B(m.bestSan)}, and this lets it slip.`);
+    if(mZ>0)out.push(`It allows ${opp} to force mate in ${mZ}: ${esc(pvSan(z.fen,zpv))}.`);
+    else if(dPlayed<=-1&&reply)out.push(`After ${B(reply)}, ${opp} wins ${matWords(-dPlayed)}.`);
+    else if(k==='miss')out.push(`${opp}'s last move was an error, and this doesn't punish it.`);
+    else if(reply)out.push(`It lets ${opp} answer with ${B(reply)}, and your winning chances drop by about ${Math.round(m.loss)}%.`);
+    if(!hadMate&&m.bestSan){let b=`Best was ${B(m.bestSan)}`;
+      if(mA>0)b+=`, forcing mate in ${mA}`;
+      else if(dBest>=1&&dBest-dPlayed>=1)b+=`, which wins ${matWords(dBest)}`;
+      else{const c=new Chess(a.fen),r=c.move({from:A.pv[0].slice(0,2),to:A.pv[0].slice(2,4),promotion:A.pv[0][4]});
+        if(r&&r.san.includes('+'))b+=', with check';else if(r&&r.captured)b+=`, taking the ${PN[r.captured]}`}
+      out.push(b+'.')}
+    return out.join(' ')}
+  if(k==='brilliant'&&m.sac)out.push(`A real sacrifice: it offers ${opp} the ${PN[m.sac.piece]} on ${m.sac.sq}, but the engine shows that taking it doesn't help ${opp}.`);
+  if(k==='great'&&a.lines[1])out.push(`The only strong move here — the next best try, ${B(uciSan(a.fen,a.lines[1].pv[0]))}, was clearly worse.`);
+  if(mZ<0)out.push(`It starts a forced mate in ${-mZ}: ${esc(pvSan(z.fen,zpv))}.`);
+  else if(dPlayed>=1)out.push(`It wins ${matWords(dPlayed)}.`);
+  const fk=forkTargets(z.fen,m);
+  if(fk.length>=2)out.push(`It forks the ${fk.join(' and the ')}.`);
+  else if(m.san.includes('+')&&!out.length)out.push(`It gives check and keeps ${opp} on the back foot.`);
+  if(m.flags.includes('k')||m.flags.includes('q'))out.push('It castles, getting the king safe and the rook into play.');
+  else if(m.promotion)out.push(`It promotes to a ${PN[m.promotion]}.`);
+  else if(i<24&&'nb'.includes(m.piece)&&m.from[1]===(m.color==='w'?'1':'8'))out.push(`It develops the ${PN[m.piece]} into the game.`);
+  else if(i<8&&m.piece==='p'&&'de'.includes(m.to[0]))out.push('It grabs space in the center.');
+  if(!['best','great','brilliant'].includes(k)&&m.bestSan&&m.bestSan!==m.san)out.push(`The engine slightly preferred ${B(m.bestSan)}.`);
+  if(!out.length)out.push(k==='best'?"It's the engine's top choice and keeps your position on track.":'A solid move that keeps the position about the same.');
+  return out.join(' ')}
 async function run(pgn){
   const id=++runId;const c=new Chess();
   if(!c.load_pgn(pgn.trim(),{sloppy:true})){msg('Could not read that PGN. Check it was copied in full.');return}
@@ -180,10 +230,11 @@ async function run(pgn){
     const best=a.lines[0]&&a.lines[0].pv[0];let k;
     if(m.uci===best)k='best';else if(loss<=2)k='excellent';else if(loss<=5)k='good';else if(loss<=10)k='inaccuracy';else if(loss<=20)k='mistake';else k='blunder';
     if(k==='best'&&a.lines[1]&&wb<97&&winp(toCp(a.lines[0]))-winp(toCp(a.lines[1]))>=15)k='great';
-    if(['best','great','excellent'].includes(k)&&wa>=35&&wb<97&&isSac(z.fen,m))k='brilliant';
+    if(['best','great','excellent','good'].includes(k)&&loss<=4&&wa>=40&&wb>=20){const sc=sacInfo(z.fen,m);if(sc){k='brilliant';m.sac=sc}}
     const pr=mv[i-1];if(pr&&['mistake','blunder'].includes(pr.k)&&loss>=8&&['inaccuracy','mistake'].includes(k))k='miss';
     m.k=k;m.bestSan=best?uciSan(a.fen,best):'';m.best=best;
   }
+  for(let i=0;i<mv.length;i++){try{mv[i].why=explain(i,pos,mv)}catch(e){mv[i].why=''}}
   G={pos,mv,hd};ply=0;msg('');
   if(me)flip=(hd.Black||'').toLowerCase()===me;
   setMode();renderSummary();renderMoves();show(mv.length);
@@ -240,8 +291,8 @@ function show(p){
   if(!last){$('#say').innerHTML='Starting position.';$('#eline').textContent=P.lines[0]?'Engine line: '+pvSan(P.fen,P.lines[0].pv):''}
   else{const[n]=CL[last.k],k=last.k,san=esc(last.san);
     let s=k==='best'?`<b>${san}</b> is the best move.`:k==='brilliant'?`<b>${san}!!</b> is brilliant — a sound sacrifice.`:k==='great'?`<b>${san}!</b> is a great move — the only good one here.`:k==='miss'?`<b>${san}</b> is a miss — the opponent's error went unpunished.`:`<b>${san}</b> is ${/^[aeiou]/i.test(n)?'an':'a'} ${n.toLowerCase()}.`;
-    if(!['best','great','brilliant'].includes(k)&&last.bestSan)s+=` Best was <b>${esc(last.bestSan)}</b>.`;
-    if(last.loss>=5)s+=` <span class="note">(−${last.loss.toFixed(0)}% win chance)</span>`;
+    s=`<span class="dot" style="background:${CL[k][2]}">${CL[k][1]}</span>`+s;
+    if(last.why)s+=`<span class="why">${last.why}</span>`;
     $('#say').innerHTML=s;
     const pl=G.pos[ply-1].lines[0];$('#eline').textContent=pl&&!['best','great','brilliant'].includes(k)?'Better was: '+pvSan(G.pos[ply-1].fen,pl.pv):(P.lines[0]?'Engine now: '+pvSan(P.fen,P.lines[0].pv):'')}
   for(const el of document.querySelectorAll('.mc'))el.classList.toggle('on',+el.dataset.p===ply);
@@ -312,13 +363,18 @@ $('#ab').onclick=()=>{startX(new Chess().fen(),null);$('#rev').scrollIntoView({b
 const nav=d=>{if(X){X.i=clamp(d==='s'?0:d==='e'?X.fens.length-1:X.i+d,0,X.fens.length-1);sel=null;showX(true)}else if(G)show(d==='s'?0:d==='e'?G.mv.length:ply+d)};
 
 /* ---------- chess.com ---------- */
-async function getJSON(u){const r=await fetch(u);if(!r.ok)throw new Error(r.status);return r.json()}
+async function getJSON(u){
+  const once=async url=>{const r=await fetch(url,{cache:'no-store'});if(!r.ok){const e=new Error('HTTP '+r.status);e.status=r.status;throw e}return r.json()};
+  try{return await once(u)}catch(e){if(e.status===404)throw e;await new Promise(r=>setTimeout(r,800));return once(u+(u.includes('?')?'&':'?')+'_='+Date.now())}}
 async function fetchGames(){
   me=$('#user').value.trim().toLowerCase();if(!me)return;store.set('gr-user',me);
   msg('Loading games…');$('#list').innerHTML='';
   try{const a=await getJSON(`https://api.chess.com/pub/player/${encodeURIComponent(me)}/games/archives`);arch=a.archives||[];
     if(!arch.length){msg('No games found for that username.');return}ai=arch.length-1;await loadMonth()}
-  catch(e){msg(String(e.message)==='404'?'That username was not found on Chess.com.':'Could not reach Chess.com from here. If you opened this inside the Claude app, use the downloaded file in your browser instead — or paste a PGN below.');$('#pd').open=true}
+  catch(e){const inFrame=window.self!==window.top;
+    msg(e.status===404?'That username was not found on Chess.com.':e.status===429?'Chess.com says too many requests. Wait a minute and try again.':
+      `Could not reach Chess.com (${esc(e.message||e)}).`+(inFrame?' Pages opened inside the Claude app can’t contact Chess.com — open the GitHub link or the downloaded file in Chrome instead.':' Check your internet, try again in a minute, or paste a PGN below.'));
+    if(e.status!==404)$('#pd').open=true}
 }
 async function loadMonth(){
   const j=await getJSON(arch[ai]);const gs=(j.games||[]).filter(g=>g.rules==='chess'&&g.pgn).reverse();
