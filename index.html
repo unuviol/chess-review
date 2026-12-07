@@ -98,6 +98,9 @@ main{max-width:1180px;margin:0 auto;padding:16px max(4vw,12px) 40px}
 #elor{grid-column:1/-1;width:100%;min-height:28px;padding:0;border:0;background:none;accent-color:#4a9c5d}
 .lk{grid-template-columns:64px minmax(0,1fr) 46px;align-items:center}
 .lk b{text-align:right}.pbar{height:10px;border-radius:6px;background:var(--line);overflow:hidden}.pbar i{display:block;height:100%;background:#4a7fc1}
+.pzbar{margin-bottom:10px}.pzbar select{flex:1 1 160px;background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.pzt{margin:0 0 6px;color:var(--mute);font-size:14px}.pzs{margin:8px 0 0;font-weight:600}.pzs.ok{color:#3d8a4f}.pzs.bad{color:#b3402f}
+.pzbtn{margin-top:12px}#pznext{background:#4a9c5d;color:#fff}#cPuz a{color:var(--acc)}
 </style></head><body>
 <header class="top">
   <div class="hd"><h1>Board Lens</h1><select id="lang" aria-label="Language"><option value="en">English</option><option value="es">Español</option><option value="it">Italiano</option><option value="pt">Português</option><option value="fr">Français</option></select></div>
@@ -107,7 +110,7 @@ main{max-width:1180px;margin:0 auto;padding:16px max(4vw,12px) 40px}
     <select id="depth" aria-label="Engine depth"><option value="10" data-t="fast"></option><option value="12" selected data-t="normal"></option><option value="15" data-t="deep"></option></select>
     <button data-t="getGames"></button>
   </form>
-  <div class="row" style="margin-top:10px"><button id="ab" type="button" class="g" data-t="openBoard"></button></div>
+  <div class="row" style="margin-top:10px"><button id="ab" type="button" class="g" data-t="openBoard"></button><button id="pzb" type="button" class="g" data-t="puzzles"></button></div>
   <details id="pd"><summary data-t="paste"></summary>
     <textarea id="pgn" data-tp="pgnPh"></textarea>
     <div class="row" style="margin-top:8px"><button id="go" type="button" data-t="analyze"></button><button id="demo" type="button" class="g" data-t="sample"></button></div>
@@ -125,6 +128,11 @@ main{max-width:1180px;margin:0 auto;padding:16px max(4vw,12px) 40px}
       <div class="nav"><button id="b0" aria-label="Start">⏮</button><button id="bp" aria-label="Back">◀</button><button id="bn" aria-label="Next">▶</button><button id="be" aria-label="End">⏭</button><button id="bf" aria-label="Flip board">⇅</button></div>
     </div>
     <div class="stack">
+      <div class="card hide" id="cPuz">
+        <div class="row pzbar"><select id="pzsrc" aria-label="Puzzles"><option value="daily" data-t="pzDaily"></option><option value="random" data-t="pzRandom"></option><option value="mine" id="pzmine"></option></select><button id="pzclose" type="button" class="g2" data-t="close"></button></div>
+        <div id="pz"></div>
+        <div class="row pzbtn"><button id="pzhint" type="button" class="g2" data-t="hint"></button><button id="pzsol" type="button" class="g2" data-t="solution"></button><button id="pznext" type="button" data-t="next"></button></div>
+      </div>
       <div class="card hide" id="cLive">
         <div class="botbar">
           <label><span data-t="strength"></span><select id="emode"><option value="full" data-t="full"></option><option value="elo" data-t="custom"></option></select></label>
@@ -162,7 +170,8 @@ const pvSan=(fen,pv)=>{const c=new Chess(fen),out=[];for(const u of pv.slice(0,6
 /* ---------- languages ---------- */
 const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
 const I18N={
-en:{strength:'Engine',full:'Full strength',custom:'Custom Elo',eloBest:(o,e)=>`Best for ${o} at ${e}`,eloThen:(o,e)=>`Then best for ${o} at ${e}`,eloNote:'Stockfish held back to play like this rating — an approximation, especially below 1000.',calc:'Calculating…',
+en:{puzzles:'Puzzles',pzDaily:'Daily puzzle',pzRandom:'Random puzzle',pzMine:n=>`From my games (${n})`,toMove:o=>`${o} to move — find the best move.`,correct:'Correct!',keepGoing:'Correct — keep going!',wrong:'Not the move. Try again.',solved:'Solved.',hint:'Hint',solution:'Solution',next:'Next puzzle',streak:n=>`Streak: ${n}`,solvedN:n=>`Solved: ${n}`,noMine:'Analyze some of your games first: the mistakes in them become puzzles here.',pzFail:'Could not load a puzzle from Chess.com.',loadingPz:'Loading puzzle…',fromGame:t=>`From your game ${t}`,viewOn:'Open on Chess.com',solShown:'Here’s the solution.',
+ strength:'Engine',full:'Full strength',custom:'Custom Elo',eloBest:(o,e)=>`Best for ${o} at ${e}`,eloThen:(o,e)=>`Then best for ${o} at ${e}`,eloNote:'Stockfish held back to play like this rating — an approximation, especially below 1000.',calc:'Calculating…',
  likely:(n,e)=>`Likely moves at level ${n} (≈${e})`,other:'Other moves',likelyNote:'An estimate built from the engine’s lines and typical habits at each level, not from real games.',
  play:'Play vs computer',stop:'Stop game',level:'Level',youPlay:'You play',hints:'Show hints',yourMove:'Your move.',botThinking:'The computer is thinking…',youWin:'You win!',youLose:'The computer wins.',review:'Review this game',you:'You',comp:n=>`Computer (${n} Elo)`,lv:['Beginner','Novice','Casual','Club','Intermediate','Advanced','Expert','Maximum'],
  sub:'Analyze your Chess.com games with Stockfish, right on your phone.',userPh:'Chess.com username',fast:'Fast',normal:'Normal',deep:'Deep',getGames:'Get games',openBoard:'Open analysis board',paste:'Or paste a PGN',
@@ -189,7 +198,8 @@ en:{strength:'Engine',full:'Full strength',custom:'Custom Elo',eloBest:(o,e)=>`B
   castles:'It castles, getting the king safe and the rook into play.',promotes:p=>`It promotes to ${p}.`,develops:p=>`It develops ${p} into the game.`,center:'It grabs space in the center.',
   preferred:b=>`The engine slightly preferred ${b}.`,top:"It's the engine's top choice and keeps your position on track.",solid:'A solid move that keeps the position about the same.',
   start:'Starting position.',line:'Engine line: ',better:'Better was: ',now:'Engine now: '}},
-es:{strength:'Motor',full:'Fuerza máxima',custom:'Elo personalizado',eloBest:(o,e)=>`Mejor para ${o} a ${e}`,eloThen:(o,e)=>`Luego, mejor para ${o} a ${e}`,eloNote:'Stockfish limitado para jugar como ese Elo: es una aproximación, sobre todo por debajo de 1000.',calc:'Calculando…',
+es:{puzzles:'Problemas',pzDaily:'Problema diario',pzRandom:'Problema aleatorio',pzMine:n=>`De mis partidas (${n})`,toMove:o=>`Juegan ${o}: encuentra la mejor jugada.`,correct:'¡Correcto!',keepGoing:'¡Correcto! Sigue.',wrong:'Esa no es. Inténtalo de nuevo.',solved:'Resuelto.',hint:'Pista',solution:'Solución',next:'Siguiente',streak:n=>`Racha: ${n}`,solvedN:n=>`Resueltos: ${n}`,noMine:'Primero analiza algunas de tus partidas: tus errores se convierten aquí en problemas.',pzFail:'No se pudo cargar un problema de Chess.com.',loadingPz:'Cargando problema…',fromGame:t=>`De tu partida ${t}`,viewOn:'Abrir en Chess.com',solShown:'Esta es la solución.',
+ strength:'Motor',full:'Fuerza máxima',custom:'Elo personalizado',eloBest:(o,e)=>`Mejor para ${o} a ${e}`,eloThen:(o,e)=>`Luego, mejor para ${o} a ${e}`,eloNote:'Stockfish limitado para jugar como ese Elo: es una aproximación, sobre todo por debajo de 1000.',calc:'Calculando…',
  likely:(n,e)=>`Jugadas probables en el nivel ${n} (≈${e})`,other:'Otras jugadas',likelyNote:'Una estimación hecha con las líneas del motor y los hábitos típicos de cada nivel, no con partidas reales.',
  play:'Jugar contra la computadora',stop:'Terminar partida',level:'Nivel',youPlay:'Juegas con',hints:'Mostrar pistas',yourMove:'Tu turno.',botThinking:'La computadora está pensando…',youWin:'¡Ganaste!',youLose:'Gana la computadora.',review:'Revisar esta partida',you:'Tú',comp:n=>`Computadora (${n} Elo)`,lv:['Principiante','Novato','Casual','Club','Intermedio','Avanzado','Experto','Máximo'],
  sub:'Analiza tus partidas de Chess.com con Stockfish, directamente en tu teléfono.',userPh:'Usuario de Chess.com',fast:'Rápido',normal:'Normal',deep:'Profundo',getGames:'Ver partidas',openBoard:'Abrir tablero de análisis',paste:'O pega un PGN',
@@ -216,7 +226,8 @@ es:{strength:'Motor',full:'Fuerza máxima',custom:'Elo personalizado',eloBest:(o
   castles:'Enroca: pone al rey a salvo y activa la torre.',promotes:p=>`El peón corona y se convierte en ${p}.`,develops:p=>`Desarrolla ${p} y lo pone en juego.`,center:'Gana espacio en el centro.',
   preferred:b=>`El motor prefería ligeramente ${b}.`,top:'Es la primera opción del motor y mantiene tu posición en buen camino.',solid:'Una jugada sólida que deja la posición más o menos igual.',
   start:'Posición inicial.',line:'Línea del motor: ',better:'Era mejor: ',now:'Ahora el motor: '}},
-it:{strength:'Motore',full:'Forza massima',custom:'Elo personalizzato',eloBest:(o,e)=>`Migliore per ${o} a ${e}`,eloThen:(o,e)=>`Poi, migliore per ${o} a ${e}`,eloNote:'Stockfish limitato per giocare come quell’Elo: è un’approssimazione, soprattutto sotto 1000.',calc:'Calcolo…',
+it:{puzzles:'Problemi',pzDaily:'Problema del giorno',pzRandom:'Problema casuale',pzMine:n=>`Dalle mie partite (${n})`,toMove:o=>`Muove ${o}: trova la mossa migliore.`,correct:'Giusto!',keepGoing:'Giusto, continua!',wrong:'Non è questa. Riprova.',solved:'Risolto.',hint:'Aiuto',solution:'Soluzione',next:'Prossimo',streak:n=>`Serie: ${n}`,solvedN:n=>`Risolti: ${n}`,noMine:'Prima analizza qualche tua partita: i tuoi errori diventano problemi qui.',pzFail:'Impossibile caricare un problema da Chess.com.',loadingPz:'Caricamento del problema…',fromGame:t=>`Dalla tua partita ${t}`,viewOn:'Apri su Chess.com',solShown:'Ecco la soluzione.',
+ strength:'Motore',full:'Forza massima',custom:'Elo personalizzato',eloBest:(o,e)=>`Migliore per ${o} a ${e}`,eloThen:(o,e)=>`Poi, migliore per ${o} a ${e}`,eloNote:'Stockfish limitato per giocare come quell’Elo: è un’approssimazione, soprattutto sotto 1000.',calc:'Calcolo…',
  likely:(n,e)=>`Mosse probabili al livello ${n} (≈${e})`,other:'Altre mosse',likelyNote:'Una stima basata sulle linee del motore e sulle abitudini tipiche di ogni livello, non su partite reali.',
  play:'Gioca contro il computer',stop:'Termina partita',level:'Livello',youPlay:'Giochi con',hints:'Mostra suggerimenti',yourMove:'Tocca a te.',botThinking:'Il computer sta pensando…',youWin:'Hai vinto!',youLose:'Vince il computer.',review:'Analizza questa partita',you:'Tu',comp:n=>`Computer (${n} Elo)`,lv:['Principiante','Novizio','Amatoriale','Circolo','Intermedio','Avanzato','Esperto','Massimo'],
  sub:'Analizza le tue partite di Chess.com con Stockfish, direttamente sul telefono.',userPh:'Nome utente Chess.com',fast:'Veloce',normal:'Normale',deep:'Profonda',getGames:'Vedi partite',openBoard:'Apri la scacchiera di analisi',paste:'Oppure incolla un PGN',
@@ -243,7 +254,8 @@ it:{strength:'Motore',full:'Forza massima',custom:'Elo personalizzato',eloBest:(
   castles:'Arrocca: mette il re al sicuro e porta in gioco la torre.',promotes:p=>`Il pedone diventa ${p}.`,develops:p=>`Sviluppa ${p} e lo mette in gioco.`,center:'Conquista spazio al centro.',
   preferred:b=>`Il motore preferiva di poco ${b}.`,top:'È la prima scelta del motore e mantiene la tua posizione sulla buona strada.',solid:'Una mossa solida che lascia la posizione più o meno uguale.',
   start:'Posizione iniziale.',line:'Linea del motore: ',better:'Era meglio: ',now:'Ora il motore: '}},
-pt:{strength:'Motor',full:'Força máxima',custom:'Elo personalizado',eloBest:(o,e)=>`Melhor para ${o} com ${e}`,eloThen:(o,e)=>`Depois, melhor para ${o} com ${e}`,eloNote:'Stockfish limitado para jogar como esse Elo: é uma aproximação, principalmente abaixo de 1000.',calc:'Calculando…',
+pt:{puzzles:'Problemas',pzDaily:'Problema do dia',pzRandom:'Problema aleatório',pzMine:n=>`Das minhas partidas (${n})`,toMove:o=>`Jogam ${o}: encontre o melhor lance.`,correct:'Correto!',keepGoing:'Correto, continue!',wrong:'Não é esse. Tente de novo.',solved:'Resolvido.',hint:'Dica',solution:'Solução',next:'Próximo',streak:n=>`Sequência: ${n}`,solvedN:n=>`Resolvidos: ${n}`,noMine:'Analise algumas partidas suas primeiro: seus erros viram problemas aqui.',pzFail:'Não foi possível carregar um problema do Chess.com.',loadingPz:'Carregando problema…',fromGame:t=>`Da sua partida ${t}`,viewOn:'Abrir no Chess.com',solShown:'Aqui está a solução.',
+ strength:'Motor',full:'Força máxima',custom:'Elo personalizado',eloBest:(o,e)=>`Melhor para ${o} com ${e}`,eloThen:(o,e)=>`Depois, melhor para ${o} com ${e}`,eloNote:'Stockfish limitado para jogar como esse Elo: é uma aproximação, principalmente abaixo de 1000.',calc:'Calculando…',
  likely:(n,e)=>`Lances prováveis no nível ${n} (≈${e})`,other:'Outros lances',likelyNote:'Uma estimativa feita com as linhas do motor e os hábitos típicos de cada nível, não com partidas reais.',
  play:'Jogar contra o computador',stop:'Encerrar partida',level:'Nível',youPlay:'Você joga de',hints:'Mostrar dicas',yourMove:'Sua vez.',botThinking:'O computador está pensando…',youWin:'Você venceu!',youLose:'O computador venceu.',review:'Revisar esta partida',you:'Você',comp:n=>`Computador (${n} Elo)`,lv:['Iniciante','Novato','Casual','Clube','Intermediário','Avançado','Especialista','Máximo'],
  sub:'Analise suas partidas do Chess.com com o Stockfish, direto no celular.',userPh:'Usuário do Chess.com',fast:'Rápido',normal:'Normal',deep:'Profundo',getGames:'Ver partidas',openBoard:'Abrir tabuleiro de análise',paste:'Ou cole um PGN',
@@ -270,7 +282,8 @@ pt:{strength:'Motor',full:'Força máxima',custom:'Elo personalizado',eloBest:(o
   castles:'Roca: deixa o rei seguro e coloca a torre em jogo.',promotes:p=>`O peão vira ${p}.`,develops:p=>`Desenvolve ${p} e coloca a peça em jogo.`,center:'Ganha espaço no centro.',
   preferred:b=>`O motor preferia um pouco ${b}.`,top:'É a primeira escolha do motor e mantém sua posição no caminho certo.',solid:'Um lance sólido que deixa a posição mais ou menos igual.',
   start:'Posição inicial.',line:'Linha do motor: ',better:'Melhor era: ',now:'Motor agora: '}},
-fr:{strength:'Moteur',full:'Pleine puissance',custom:'Elo personnalisé',eloBest:(o,e)=>`Meilleur pour ${o} à ${e}`,eloThen:(o,e)=>`Puis, meilleur pour ${o} à ${e}`,eloNote:'Stockfish bridé pour jouer comme ce classement : c’est une approximation, surtout sous 1000.',calc:'Calcul…',
+fr:{puzzles:'Problèmes',pzDaily:'Problème du jour',pzRandom:'Problème aléatoire',pzMine:n=>`De mes parties (${n})`,toMove:o=>`${cap(o)} jouent : trouve le meilleur coup.`,correct:'Bravo !',keepGoing:'Bravo, continue !',wrong:'Ce n’est pas le bon coup. Réessaie.',solved:'Résolu.',hint:'Indice',solution:'Solution',next:'Suivant',streak:n=>`Série : ${n}`,solvedN:n=>`Résolus : ${n}`,noMine:'Analyse d’abord quelques-unes de tes parties : tes erreurs deviennent des problèmes ici.',pzFail:'Impossible de charger un problème de Chess.com.',loadingPz:'Chargement du problème…',fromGame:t=>`De ta partie ${t}`,viewOn:'Ouvrir sur Chess.com',solShown:'Voici la solution.',
+ strength:'Moteur',full:'Pleine puissance',custom:'Elo personnalisé',eloBest:(o,e)=>`Meilleur pour ${o} à ${e}`,eloThen:(o,e)=>`Puis, meilleur pour ${o} à ${e}`,eloNote:'Stockfish bridé pour jouer comme ce classement : c’est une approximation, surtout sous 1000.',calc:'Calcul…',
  likely:(n,e)=>`Coups probables au niveau ${n} (≈${e})`,other:'Autres coups',likelyNote:'Une estimation faite à partir des lignes du moteur et des habitudes typiques de chaque niveau, pas de vraies parties.',
  play:'Jouer contre l’ordinateur',stop:'Arrêter la partie',level:'Niveau',youPlay:'Tu joues les',hints:'Afficher les indices',yourMove:'À toi de jouer.',botThinking:'L’ordinateur réfléchit…',youWin:'Tu as gagné !',youLose:'L’ordinateur gagne.',review:'Analyser cette partie',you:'Toi',comp:n=>`Ordinateur (${n} Elo)`,lv:['Débutant','Novice','Loisir','Club','Intermédiaire','Avancé','Expert','Maximum'],
  sub:'Analyse tes parties Chess.com avec Stockfish, directement sur ton téléphone.',userPh:'Pseudo Chess.com',fast:'Rapide',normal:'Normal',deep:'Profond',getGames:'Voir les parties',openBoard:'Ouvrir l’échiquier d’analyse',paste:'Ou colle un PGN',
@@ -374,7 +387,7 @@ async function run(pgn){
   const b=hd.FEN?new Chess(hd.FEN):new Chess();
   const pos=[{fen:b.fen()}],mv=[];
   for(const m of hist){const r=b.move({from:m.from,to:m.to,promotion:m.promotion});mv.push({...r,uci:r.from+r.to+(r.promotion||'')});pos.push({fen:b.fen(),over:b.game_over(),mate:b.in_checkmate()})}
-  if(X)exitX(true);G=null;setMode();
+  if(X)exitX(true);P=null;G=null;setMode();
   const depth=+$('#depth').value;
   msg(`${L.loadingEngine}<div class="bar"><i></i></div>`);
   try{if(worker)worker.terminate();worker=await makeEngine()}catch(e){msg(L.engineFail);worker=null;return}
@@ -398,6 +411,7 @@ async function run(pgn){
     const pr=mv[i-1];if(pr&&['mistake','blunder'].includes(pr.k)&&loss>=8&&['inaccuracy','mistake'].includes(k))k='miss';
     m.k=k;m.bestSan=best?uciSan(a.fen,best):'';m.best=best;
   }
+  try{harvest(pos,mv,hd)}catch(e){}
   G={pos,mv,hd};ply=0;msg('');
   if(me)flip=(hd.Black||'').toLowerCase()===me;
   setMode();renderSummary();renderMoves();show(mv.length);
@@ -447,7 +461,7 @@ function names(){const tag=(n,r)=>`<span>${esc(n||'?')}${r?` (${esc(r)})`:''}</s
   const wl=tag(G?G.hd.White:L.pl.w,G&&G.hd.WhiteElo),bl=tag(G?G.hd.Black:L.pl.b,G&&G.hd.BlackElo);
   $('#ptop').innerHTML=flip?wl:bl;$('#pbot').innerHTML=flip?bl:wl}
 function show(p){
-  if(!G)return;if(X)exitX(true);ply=clamp(p,0,G.mv.length);
+  if(!G)return;if(P){P=null;setMode()}if(X)exitX(true);ply=clamp(p,0,G.mv.length);
   const P=G.pos[ply],last=G.mv[ply-1],E=L.ex;
   drawBoard(P.fen,{from:last&&last.from,to:last&&last.to,badge:last&&CL[last.k],arrows:last&&last.best&&!GOOD.includes(last.k)?[[last.best,'#4a9c5d',.17]]:[]});
   setEval(P.over?(P.mate?(P.fen.split(' ')[1]==='w'?0:100):50):winp(whiteCp(ply)),evText(ply));names();
@@ -467,9 +481,9 @@ function drawGraph(){const s=$('#gr'),W=s.clientWidth,H=s.clientHeight;if(!G||!W
 const ro=new ResizeObserver(drawGraph);ro.observe($('#fig'));
 
 /* ---------- explore: move pieces yourself ---------- */
-let X=null,sel=null,live=null,liveP=null,liveFen='',liveLines=[],liveLegal=new Set(),tmr=0;
+let P=null,X=null,sel=null,live=null,liveP=null,liveFen='',liveLines=[],liveLegal=new Set(),tmr=0;
 function setMode(){const t=(id,on)=>$(id).classList.toggle('hide',!on);
-  t('#rev',!!(X||G));t('#xbar',!!X);t('#cLive',!!X);t('#cSay',!X&&!!G);t('#cSum',!!G);t('#cMoves',!!G);
+  t('#rev',!!(P||X||G));t('#cPuz',!!P);t('#xbar',!!X&&!P);t('#cLive',!!X&&!P);t('#cSay',!X&&!P&&!!G);t('#cSum',!!G&&!P);t('#cMoves',!!G&&!P);$('.nav').classList.toggle('hide',!!P);
   if(X)$('#xback').textContent=G&&X.from!=null?L.backGame:L.close}
 function getLive(){if(!liveP)liveP=makeEngine().then(w=>{live=w;w.postMessage('setoption name MultiPV value 6');w.postMessage('setoption name Hash value 32');w.onmessage=onLive;return w},e=>{liveP=null;throw e});return liveP}
 function onLive(e){const s=String(e.data);if(!s.startsWith('info')||!s.includes(' pv '))return;
@@ -521,6 +535,7 @@ function showX(an){
   $('#live').innerHTML=h;$('#botrev').classList.toggle('hide',!X.ucis.length);
   if(an)maybeBot()}
 $('#board').addEventListener('click',e=>{const d=e.target.closest('.sq');if(!d)return;const sq=d.dataset.sq;
+  if(P){pzClick(sq);return}
   if(!X){if(!G)return;const fen=G.pos[ply].fen,c=new Chess(fen),p=c.get(sq);if(!p||p.color!==c.turn())return;startX(fen,ply);sel=sq;showX(false);return}
   const c=new Chess(X.fens[X.i]),p=c.get(sq);
   if(bot.on&&c.turn()===bot.side)return;
@@ -530,7 +545,7 @@ $('#live').onclick=e=>{const b=e.target.closest('.tm');if(b&&b.dataset.u&&X&&!(b
 $('#xback').onclick=()=>exitX(false);
 $('#xreset').onclick=()=>{X.fens=[X.fens[0]];X.ucis=[];X.i=0;sel=null;showX(true)};
 $('#ab').onclick=()=>{startX(new Chess().fen(),null);$('#rev').scrollIntoView({behavior:'smooth',block:'start'})};
-const nav=d=>{if(X){X.i=clamp(d==='s'?0:d==='e'?X.fens.length-1:X.i+d,0,X.fens.length-1);if(bot.on&&d!=='e')while(X.i>0&&new Chess(X.fens[X.i]).turn()===bot.side)X.i--;sel=null;showX(true)}else if(G)show(d==='s'?0:d==='e'?G.mv.length:ply+d)};
+const nav=d=>{if(P)return;if(X){X.i=clamp(d==='s'?0:d==='e'?X.fens.length-1:X.i+d,0,X.fens.length-1);if(bot.on&&d!=='e')while(X.i>0&&new Chess(X.fens[X.i]).turn()===bot.side)X.i--;sel=null;showX(true)}else if(G)show(d==='s'?0:d==='e'?G.mv.length:ply+d)};
 
 /* ---------- chess.com ---------- */
 async function getJSON(u){
@@ -598,6 +613,61 @@ $('#botrev').onclick=()=>{if(!X||!X.ucis.length)return;const c=new Chess(X.fens[
   if(vs)c.header('White',youW?L.you:cn,'Black',youW?cn:L.you);
   const f=flip;bot.on=false;botTok++;me='';run(c.pgn()).then(()=>{flip=f;if(G)show(ply)})};
 
+/* ---------- puzzles ---------- */
+const jget=(k,d)=>{try{return JSON.parse(store.get(k))||d}catch(e){return d}};
+let myPz=jget('gr-pz',[]),pz=jget('gr-pzstat',{streak:0,solved:0}),pzSrc=store.get('gr-pzsrc')||'daily';
+const savePz=()=>store.set('gr-pzstat',JSON.stringify(pz));
+/* Every mistake/blunder/miss found by a review becomes a puzzle: the position before it, solved by the engine's best move
+   (for a forced mate, the whole mating line, ending on the solver's move). */
+function harvest(pos,mv,hd){const t=`${hd.White||'?'} – ${hd.Black||'?'}`;
+  for(let i=0;i<mv.length;i++){const m=mv[i],A=pos[i].lines[0];if(!A||!['mistake','blunder','miss'].includes(m.k)||m.loss<10)continue;
+    let n=A.mate!=null&&A.mate>0?Math.min(2*A.mate-1,5,A.pv.length):1;if(n%2===0)n--;
+    const B=pos[i].lines[1],alt=B&&winp(toCp(A))-winp(toCp(B))<2?B.pv[0]:'';
+    if(!myPz.some(p=>p.fen===pos[i].fen))myPz.push({fen:pos[i].fen,sol:A.pv.slice(0,Math.max(1,n)),alt,t})}
+  myPz=myPz.slice(-200);store.set('gr-pz',JSON.stringify(myPz));$('#pzmine').textContent=L.pzMine(myPz.length)}
+function startP(o){P={...o,i:0,side:new Chess(o.fen).turn(),done:false,failed:false,hinted:false,sel:null,last:null,badge:null,status:'',stCls:''};
+  flip=P.side==='b';setMode();showP()}
+function pzNote(t){P={fen:new Chess().fen(),sol:[],i:0,side:'w',done:true,note:t};setMode();showP()}
+async function loadPz(src){pzSrc=src;store.set('gr-pzsrc',src);$('#pzsrc').value=src;if(X)exitX(true);
+  if(src==='mine'){if(!myPz.length){pzNote(L.noMine);return}const p=myPz[Math.floor(Math.random()*myPz.length)];startP({fen:p.fen,sol:p.sol,alt:p.alt,title:L.fromGame(p.t)});return}
+  pzNote(L.loadingPz);$('#rev').scrollIntoView({behavior:'smooth',block:'start'});
+  try{const j=await getJSON('https://api.chess.com/pub/puzzle'+(src==='random'?'/random':''));
+    const c=new Chess();if(!c.load_pgn(String(j.pgn||'').replace(/\r/g,''),{sloppy:true}))throw new Error('pgn');
+    const h=c.history({verbose:true}),fen0=c.header().FEN||j.fen;if(!h.length||!fen0)throw new Error('pgn');
+    startP({fen:fen0,sol:h.map(m=>m.from+m.to+(m.promotion||'')),title:j.title,url:j.url})}
+  catch(e){pzNote(L.pzFail+(window.self!==window.top?L.inClaude:''))}}
+function showP(){if(!P)return;const c=new Chess(P.fen),tg=new Set(),exp=P.sol[P.i];
+  if(P.sel)for(const m of c.moves({square:P.sel,verbose:true}))tg.add(m.to);
+  drawBoard(P.fen,{from:P.last&&P.last.slice(0,2),to:P.last&&P.last.slice(2,4),sel:P.sel||(P.hint&&exp&&!P.done?exp.slice(0,2):null),tg,badge:P.badge,arrows:P.showSol&&exp&&!P.done?[[exp,'#4a9c5d',.17]]:[]});
+  setEval(50,'');$('#ptop').innerHTML=`<span>${flip?L.pl.w:L.pl.b}</span>`;$('#pbot').innerHTML=`<span>${flip?L.pl.b:L.pl.w}</span>`;
+  if(P.note){$('#pz').innerHTML=`<p class="say">${P.note}</p>`;return}
+  $('#pz').innerHTML=(P.title?`<p class="pzt">${esc(P.title)}</p>`:'')+`<p class="say"><b>${P.done?(P.failed||P.hinted?L.solved:L.correct):L.toMove(SD(P.side).n)}</b></p>`+
+    (P.status&&!P.done?`<p class="pzs ${P.stCls}">${P.status}</p>`:'')+`<p class="note">${L.streak(pz.streak)} · ${L.solvedN(pz.solved)}</p>`+
+    (P.url?`<a href="${esc(P.url)}" target="_blank" rel="noopener">${L.viewOn}</a>`:'')}
+function finishP(){P.done=true;P.sel=null;if(!P.failed&&!P.hinted){pz.streak++;pz.solved++}else if(!P.failed)pz.solved++;savePz();showP()}
+function pzReply(){if(!P)return;const o=P.sol[P.i],c=new Chess(P.fen),r=o&&c.move({from:o.slice(0,2),to:o.slice(2,4),promotion:o[4]});
+  P.busy=false;if(!r){finishP();return}P.fen=c.fen();P.last=o;P.badge=null;P.i++;if(P.i>=P.sol.length)finishP();else showP()}
+function pzClick(sq){if(!P||P.done||P.busy||P.note)return;const c=new Chess(P.fen);if(c.turn()!==P.side)return;const p=c.get(sq);
+  if(P.sel&&P.sel!==sq){const exp=P.sol[P.i]||'';const promo=exp.slice(0,4)===P.sel+sq&&exp[4]?exp[4]:'q';
+    const r=c.move({from:P.sel,to:sq,promotion:promo});
+    if(r){const u=r.from+r.to+(r.promotion||'');P.sel=null;
+      if(u===exp||(P.sol.length===1&&P.alt&&u===P.alt)||c.in_checkmate()){
+        P.fen=c.fen();P.last=u;P.badge=CL.best;P.i++;P.hint=false;
+        if(P.i>=P.sol.length||c.in_checkmate()){finishP();return}
+        P.status=L.keepGoing;P.stCls='ok';P.busy=true;showP();setTimeout(pzReply,450);return}
+      if(!P.failed){P.failed=true;pz.streak=0;savePz()}P.status=L.wrong;P.stCls='bad';showP();return}}
+  P.sel=p&&p.color===P.side&&P.sel!==sq?sq:null;showP()}
+function solveP(){if(!P||P.done||P.busy||P.note)return;P.failed=true;P.showSol=true;pz.streak=0;savePz();P.status=L.solShown;P.stCls='';P.sel=null;showP();
+  const step=()=>{if(!P||P.done)return;const o=P.sol[P.i],c=new Chess(P.fen),r=o&&c.move({from:o.slice(0,2),to:o.slice(2,4),promotion:o[4]});
+    if(!r){P.done=true;showP();return}P.fen=c.fen();P.last=o;P.i++;if(P.i>=P.sol.length){P.done=true;showP();return}showP();setTimeout(step,800)};
+  setTimeout(step,700)}
+$('#pzb').onclick=()=>loadPz(pzSrc);
+$('#pzsrc').onchange=e=>loadPz(e.target.value);
+$('#pznext').onclick=()=>loadPz(pzSrc);
+$('#pzhint').onclick=()=>{if(P&&!P.done&&!P.note){P.hint=true;P.hinted=true;showP()}};
+$('#pzsol').onclick=solveP;
+$('#pzclose').onclick=()=>{P=null;setMode();if(G)show(ply)};
+
 /* ---------- language switch ---------- */
 function applyLang(l){LANG=l;L=I18N[l];store.set('gr-lang',l);document.documentElement.lang=l;$('#lang').value=l;
   for(const e of document.querySelectorAll('[data-t]'))e.textContent=L[e.dataset.t];
@@ -606,7 +676,8 @@ function applyLang(l){LANG=l;L=I18N[l];store.set('gr-lang',l);document.documentE
   const bs=$('#bside').value||'w';$('#bside').innerHTML=`<option value="w">${L.pl.w}</option><option value="b">${L.pl.b}</option>`;$('#bside').value=bs;updBot();
   if(LG)renderList();
   if(G){renderSummary();renderMoves()}
-  if(X){setMode();showX(false)}else if(G)show(ply)}
+  $('#pzmine').textContent=L.pzMine(myPz.length);$('#pzsrc').value=pzSrc;
+  if(P)showP();else if(X){setMode();showX(false)}else if(G)show(ply)}
 $('#lang').onchange=e=>applyLang(e.target.value);
 
 /* ---------- events ---------- */
@@ -615,7 +686,7 @@ $('#go').onclick=()=>{me=$('#user').value.trim().toLowerCase();run($('#pgn').val
 $('#demo').onclick=()=>{$('#pgn').value=DEMO;me='';flip=false;run(DEMO)};
 $('#moves').onclick=e=>{const c=e.target.closest('.mc');if(c)show(+c.dataset.p)};
 $('#b0').onclick=()=>nav('s');$('#bp').onclick=()=>nav(-1);$('#bn').onclick=()=>nav(1);$('#be').onclick=()=>nav('e');
-$('#bf').onclick=()=>{flip=!flip;X?showX(false):show(ply)};
+$('#bf').onclick=()=>{flip=!flip;P?showP():X?showX(false):show(ply)};
 $('#fig').onclick=e=>{if(!G)return;const r=e.currentTarget.getBoundingClientRect();show(Math.round((e.clientX-r.left)/r.width*(G.pos.length-1)))};
 document.addEventListener('keydown',e=>{if(!G||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;if(e.key==='ArrowLeft')nav(-1);if(e.key==='ArrowRight')nav(1)});
 let tx=null;const bd=$('#board');bd.addEventListener('touchstart',e=>{tx=e.touches[0].clientX},{passive:true});
